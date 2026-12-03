@@ -1,0 +1,1 @@
+``BLFReader`` computes timestamps with integer division instead of ``decimal.Decimal``, which makes reading BLF files faster. The timestamps are unchanged and no longer depend on the current ``decimal`` context.

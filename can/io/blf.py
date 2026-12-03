@@ -100,6 +100,7 @@ DIR = 0x1
 TIME_TEN_MICS = 0x00000001
 TIME_ONE_NANS = 0x00000002
 
+# No longer used by BLFReader, kept for backward compatibility
 TIME_TEN_MICS_FACTOR = Decimal("1e-5")
 TIME_ONE_NANS_FACTOR = Decimal("1e-9")
 
@@ -295,9 +296,11 @@ class BLFReader(BinaryIOMessageReader):
                 pos = next_pos
                 continue
 
-            # Calculate absolute timestamp in seconds
-            factor = TIME_TEN_MICS_FACTOR if flags == 1 else TIME_ONE_NANS_FACTOR
-            timestamp = float(Decimal(timestamp) * factor) + start_timestamp
+            # Calculate absolute timestamp in seconds from units of 10 us or 1 ns.
+            # True division of two ints is correctly rounded, so this gives the
+            # float closest to the exact value.
+            divisor = 100_000 if flags == TIME_TEN_MICS else 1_000_000_000
+            timestamp = timestamp / divisor + start_timestamp
 
             if obj_type in (CAN_MESSAGE, CAN_MESSAGE2):
                 channel, flags, dlc, can_id, can_data = unpack_can_msg(data, pos)

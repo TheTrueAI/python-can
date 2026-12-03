@@ -23,6 +23,7 @@ import unittest
 from abc import ABCMeta, abstractmethod
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from decimal import localcontext
 from io import BytesIO, StringIO
 from itertools import zip_longest
 from pathlib import Path
@@ -1223,6 +1224,30 @@ class TestBlfFileFormat(ReaderWriterTest):
             blf.systemtime_to_timestamp(blf.timestamp_to_systemtime(1636485425.999908)),
             places=3,
         )
+
+    def test_10us_timestamp_independent_of_decimal_context(self):
+        with can.BLFWriter(self.test_file_name, compression_level=0) as writer:
+            writer(can.Message(timestamp=1_700_000_000))
+
+        # BLFWriter only writes 1 ns units, so switch the object to 10 us units
+        data = bytearray(Path(self.test_file_name).read_bytes())
+        offset = (
+            blf.FILE_HEADER_SIZE
+            + blf.OBJ_HEADER_BASE_STRUCT.size
+            + blf.LOG_CONTAINER_STRUCT.size
+            + blf.OBJ_HEADER_BASE_STRUCT.size
+        )
+        flags, client, version, _ = blf.OBJ_HEADER_V1_STRUCT.unpack_from(data, offset)
+        self.assertEqual(flags, blf.TIME_ONE_NANS)
+        blf.OBJ_HEADER_V1_STRUCT.pack_into(
+            data, offset, blf.TIME_TEN_MICS, client, version, 123_456_789
+        )
+
+        # A low decimal precision set by the caller must not round the timestamp
+        with localcontext(prec=6), can.BLFReader(BytesIO(data)) as reader:
+            start_timestamp = reader.start_timestamp
+            [msg] = reader
+        self.assertEqual(msg.timestamp, start_timestamp + 1234.56789)
 
     def test_issue_1905(self):
         expected = can.Message(
